@@ -10,12 +10,12 @@ import { defaultInputs, defaultToggles, evaluate } from './model/evaluate';
 import { TEMPLATES, templateById } from './model/templates';
 import type { Part, Toggles } from './model/types';
 import { FilePanel, FilePicker, type FileOptions, type LoadedFile } from './ui/FilePanel';
-import { ParamForm } from './ui/ParamForm';
 import { InstallBanner } from './ui/InstallBanner';
 import { PwaBanner } from './ui/PwaBanner';
 import type { ProjectionAngle } from './ui/ProjectionSymbol';
 import { ScaleSelector } from './ui/ScaleSelector';
 import { TemplatePicker } from './ui/TemplatePicker';
+import { TITLE_TASK_ID, TitleBlockTask } from './ui/TitleBlockTask';
 import { SheetLock } from './ui/SheetLock';
 import { SheetView } from './ui/SheetView';
 import { ThemePicker } from './ui/ThemePicker';
@@ -30,23 +30,22 @@ import { Icon } from './ui/Icon';
 
 const saved = loadState();
 
-const initialInputs = () =>
-  Object.fromEntries(TEMPLATES.map((t) => [t.id, { ...defaultInputs(t), ...saved.inputs?.[t.id] }]));
-const initialToggles = () =>
-  Object.fromEntries(TEMPLATES.map((t) => [t.id, { ...defaultToggles(t), ...saved.toggles?.[t.id] }]));
+// Τα σχήματα έχουν πάντα τις διαστάσεις του σχεδίου τους (δεν αλλάζουν από την εφαρμογή).
+const fixedInputs: Record<string, Record<string, string>> = Object.fromEntries(TEMPLATES.map((t) => [t.id, defaultInputs(t)]));
+const fixedToggles: Record<string, Toggles> = Object.fromEntries(TEMPLATES.map((t) => [t.id, defaultToggles(t)]));
 
 const NO_OPTIONS: FileOptions = { unit: null, up: null, rotation: IDENTITY, confirmed: false };
 
-/** Το κουμπί ετικετών διαστάσεων γυρίζει με τη σειρά: όλες → απαραίτητες → καμία → όλες. */
-const nextDimsMode = (m: DimsMode): DimsMode => (m === 'all' ? 'essential' : m === 'essential' ? 'none' : 'all');
+/** Το κουμπί ετικετών διαστάσεων εναλλάσσει: όλες ↔ καμία. */
+const nextDimsMode = (m: DimsMode): DimsMode => (m === 'none' ? 'all' : 'none');
 
 /** Οι όψεις που έχει το μενού «Όψη» (η ισομετρική έχει δικό της κουμπί κάτω δεξιά). */
 const MENU_VIEWS: ViewId[] = ['front', 'top', 'right', 'left'];
 
 export default function App() {
   const [templateId, setTemplateId] = useState(saved.templateId ?? TEMPLATES[0].id);
-  const [inputs, setInputs] = useState<Record<string, Record<string, string>>>(initialInputs);
-  const [toggles, setToggles] = useState<Record<string, Toggles>>(initialToggles);
+  const inputs = fixedInputs;
+  const toggles = fixedToggles;
   // Κλίμακα ανά σχήμα, χωριστά για το 3D και για το φύλλο όψεων.
   // 3D: 1:1 μέχρι να την αλλάξει ο χρήστης. Φύλλο: προτεινόμενη μέχρι να την αλλάξει ο χρήστης.
   const [viewerScales, setViewerScales] = useState<Record<string, Scale>>(saved.viewerScales ?? {});
@@ -54,17 +53,24 @@ export default function App() {
   // Γωνία προβολής: πάντα 1η (Ευρωπαϊκή, ISO E).
   const projection: ProjectionAngle = 'first';
   // Ετικέτες διαστάσεων (όλες / απαραίτητες / καμία): αλλάζουν με το κουμπί στη γωνία της προβολής.
-  const [dimsMode, setDimsMode] = useState<DimsMode>(saved.dimsMode ?? 'all');
+  const [dimsMode, setDimsMode] = useState<DimsMode>(saved.dimsMode === 'none' ? 'none' : 'all');
   const [view, setView] = useState<ViewId | null>('iso');
   const viewerRef = useRef<ViewerApi>(null);
   const [pane, setPane] = useState<'3d' | 'sheet' | 'tp'>('3d');
   const [theme, setTheme] = useState<Theme>(initialTheme);
   useEffect(() => applyTheme(theme), [theme]);
-  // Κρυφές γραμμές στο 3D: σβηστές σε κάθε άνοιγμα της εφαρμογής.
+  // Κρυφές γραμμές στο 3D: ανάβουν μόνες τους όταν διαλέγεις κύρια όψη (πρόσοψη, κάτοψη, πλάγιες…) και μένουν
+  // αναμμένες ώσπου να τις κλείσει ο χρήστης με το κουμπί.
   const [showHidden, setShowHidden] = useState(false);
+  const lastView = useRef<ViewId | null>('iso');
+  const onViewChange = useCallback((v: ViewId | null) => {
+    if (v !== lastView.current) {
+      if (v && v !== 'iso') setShowHidden(true);
+      lastView.current = v;
+    }
+    setView(v);
+  }, []);
   const [colorMode, setColorMode] = useState(false);
-  // Η διάσταση που αλλάζει ο χρήστης τώρα: η ετικέτα της μεγαλώνει και αναβοσβήνει στο 3D.
-  const [focusDim, setFocusDim] = useState<string | null>(null);
   // Παράθυρο κλίμακας 3D (ανοίγει από το κουμπί «Κλίμακα» πάνω δεξιά στην προβολή).
   const [scaleOpen, setScaleOpen] = useState(false);
   const scaleChipRef = useRef<HTMLButtonElement>(null);
@@ -184,8 +190,6 @@ export default function App() {
       </svg>
     </button>
   );
-  // Πεδία μέτρων του έτοιμου σχήματος: κρυμμένα μέχρι να τα ζητήσει ο χρήστης.
-  const [paramsOpen, setParamsOpen] = useState(false);
 
   // Λειτουργία «Αρχείο 3D». Το αρχείο μένει μόνο στη μνήμη της σελίδας.
   const [mode, setMode] = useState<'template' | 'file'>('template');
@@ -193,7 +197,6 @@ export default function App() {
   const [fileOptions, setFileOptions] = useState<FileOptions>(NO_OPTIONS);
   const [loadingName, setLoadingName] = useState<string | null>(null);
   const [fileError, setFileError] = useState<{ message: string; detail?: string } | null>(null);
-  const [dragging, setDragging] = useState(false);
 
   const openFiles = useCallback(async (files: File[]) => {
     setMode('file');
@@ -218,45 +221,6 @@ export default function App() {
   }, []);
 
   // Σύρσιμο αρχείου οπουδήποτε στο παράθυρο (υπολογιστής).
-  useEffect(() => {
-    let depth = 0;
-    const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
-    const onEnter = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      depth++;
-      setDragging(true);
-    };
-    const onOver = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-    };
-    const onLeave = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      depth = Math.max(0, depth - 1);
-      if (depth === 0) setDragging(false);
-    };
-    const onDrop = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      depth = 0;
-      setDragging(false);
-      const files = Array.from(e.dataTransfer?.files ?? []);
-      if (files.length) void openFiles(files);
-    };
-    window.addEventListener('dragenter', onEnter);
-    window.addEventListener('dragover', onOver);
-    window.addEventListener('dragleave', onLeave);
-    window.addEventListener('drop', onDrop);
-    return () => {
-      window.removeEventListener('dragenter', onEnter);
-      window.removeEventListener('dragover', onOver);
-      window.removeEventListener('dragleave', onLeave);
-      window.removeEventListener('drop', onDrop);
-    };
-  }, [openFiles]);
-
   // Μέχρι να επιβεβαιωθούν μονάδα και άξονας, η προβολή δείχνει προσωρινά mm / Z πάνω, χωρίς διαστάσεις.
   const filePart = useMemo(
     () =>
@@ -271,6 +235,8 @@ export default function App() {
   );
 
   const template = templateById(templateId);
+  // Η πρώτη εργασία (υπόμνημα) δεν είναι σχήμα: δείχνεται ως σχέδιο στη θέση της προβολής και του φύλλου.
+  const titleTask = mode === 'template' && templateId === TITLE_TASK_ID;
   const evaluation = useMemo(
     () => evaluate(template, inputs[template.id], toggles[template.id]),
     [template, inputs, toggles],
@@ -372,7 +338,8 @@ export default function App() {
             </button>
           </div>
           </div>
-          {pane === 'sheet' && (
+          {pane === 'sheet' && titleTask && <TitleBlockTask />}
+          {pane === 'sheet' && !titleTask && (
             <SheetView
               part={sheetBlocked ? null : viewerPart}
               blockedReason={sheetBlocked}
@@ -386,7 +353,8 @@ export default function App() {
             />
           )}
           {pane === 'tp' && <TpView theme={theme} dimsMode={dimsMode === 'none' ? 'all' : dimsMode} />}
-          <div className="viewer" hidden={pane !== '3d'}>
+          {pane === '3d' && titleTask && <TitleBlockTask />}
+          <div className="viewer" hidden={pane !== '3d' || titleTask}>
             {fullscreenButton}
             <Viewer
               ref={viewerRef}
@@ -395,10 +363,9 @@ export default function App() {
               dimsMode={effectiveDims}
               showHidden={showHidden}
               colorMode={colorMode}
-              focusDim={focusDim}
               theme={theme}
               shape={{ key: shapeKey, index: fileMode ? -1 : TEMPLATES.findIndex((t) => t.id === templateId) }}
-              onViewChange={setView}
+              onViewChange={onViewChange}
             />
             <button
               ref={viewChipRef}
@@ -487,14 +454,6 @@ export default function App() {
         {/* Στην καρτέλα Τ+Π η πλαϊνή στήλη (σχήματα, διαστάσεις) δεν χρειάζεται. */}
         <aside className="side-pane" hidden={pane === 'tp'}>
           <section className="card">
-            <div className="segmented mode-switch" role="radiogroup" aria-label="Τρόπος εισαγωγής">
-              <button type="button" role="radio" aria-checked={!fileMode} onClick={() => setMode('template')}>
-                Έτοιμο σχήμα
-              </button>
-              <button type="button" role="radio" aria-checked={fileMode} onClick={() => setMode('file')}>
-                Αρχείο 3D
-              </button>
-            </div>
             {fileMode ? (
               <FilePanel
                 file={file}
@@ -512,39 +471,19 @@ export default function App() {
             ) : (
               <>
                 <TemplatePicker templates={TEMPLATES} value={templateId} onChange={setTemplateId} />
-                <ParamForm
-                  key={template.id}
-                  open={paramsOpen}
-                  onOpenChange={setParamsOpen}
-                  template={template}
-                  inputs={inputs[template.id]}
-                  toggles={toggles[template.id]}
-                  evaluation={evaluation}
-                  onFocusDim={setFocusDim}
-                  onInput={(key, value) =>
-                    setInputs((prev) => ({ ...prev, [template.id]: { ...prev[template.id], [key]: value } }))
-                  }
-                  onToggle={(key, value) =>
-                    setToggles((prev) => ({ ...prev, [template.id]: { ...prev[template.id], [key]: value } }))
-                  }
-                  onReset={() => {
-                    setInputs((prev) => ({ ...prev, [template.id]: defaultInputs(template) }));
-                    setToggles((prev) => ({ ...prev, [template.id]: defaultToggles(template) }));
-                  }}
-                />
               </>
             )}
           </section>
 
           {/* Η κλίμακα του 3D αλλάζει από το κουμπί «Κλίμακα» πάνω δεξιά στην προβολή. */}
-          {pane === 'sheet' && (
+          {pane === 'sheet' && !titleTask && (
             <section className="card">
               <h2>Κλίμακα φύλλου όψεων</h2>
               <ScaleSelector key={shapeKey} value={sheetScale} onChange={setScale} />
             </section>
           )}
 
-          {pane === '3d' && (colorMode || (showHidden && (edgeCount > 10000 || openMesh))) && (
+          {pane === '3d' && !titleTask && (colorMode || (showHidden && (edgeCount > 10000 || openMesh))) && (
             <section className="card">
               <h2>Εμφάνιση στο 3D</h2>
               {showHidden && edgeCount > 10000 && (
@@ -578,12 +517,6 @@ export default function App() {
       <PwaBanner />
       <InstallBanner />
 
-      {dragging && (
-        <div className="drag-overlay" aria-hidden="true">
-          <p>Άφησε το αρχείο για να ανοίξει</p>
-          <span>Μένει στη συσκευή σου, δεν ανεβαίνει πουθενά.</span>
-        </div>
-      )}
     </div>
   );
 }

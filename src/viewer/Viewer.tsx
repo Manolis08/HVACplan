@@ -569,17 +569,30 @@ function SlidingParts({ part, shape, showHidden, colorMode, metal, noSlide, hidd
  * και ακμές που κρύβονται πίσω από άλλο κομμάτι υλικού, όχι μόνο οι «πίσω» έδρες.
  */
 /**
- * Αποστάσεις παυλών (2 ανά ακμή) από τη θέση στον χώρο: προβολή πάνω στη διεύθυνση της ακμής, με ίδια
- * φορά για παράλληλες ακμές. Έτσι ακμές που συμπίπτουν στην οθόνη έχουν τις παύλες στο ίδιο σημείο.
+ * Αποστάσεις παυλών (2 ανά ακμή), μετρημένες στο επίπεδο της οθόνης: κάθε ακμή προβάλλεται κάθετα στη ματιά
+ * (view) και η απόσταση είναι η θέση πάνω στη διεύθυνσή της στην οθόνη, με ίδια φορά για παράλληλες. Έτσι:
+ * - ακμές που συμπίπτουν στην οθόνη έχουν τις παύλες στο ίδιο σημείο (αλλιώς η μία γέμιζε τα κενά της άλλης),
+ * - ακμές που φαίνονται «από τη μύτη» (π.χ. ο κύκλος μιας οπής σε πλάγια όψη) δεν πυκνώνουν τις παύλες τους.
  */
-function alignedDashDistances(pos: ArrayLike<number>): Float32Array {
+function alignedDashDistances(pos: ArrayLike<number>, view: Vector3): Float32Array {
   const out = new Float32Array((pos.length / 6) * 2);
+  const [vx, vy, vz] = [view.x, view.y, view.z];
+  const flat = (x: number, y: number, z: number): [number, number, number] => {
+    const d = x * vx + y * vy + z * vz;
+    return [x - d * vx, y - d * vy, z - d * vz];
+  };
   for (let i = 0; i < pos.length / 6; i++) {
     const o = i * 6;
-    let dx = pos[o + 3] - pos[o];
-    let dy = pos[o + 4] - pos[o + 1];
-    let dz = pos[o + 5] - pos[o + 2];
-    const len = Math.hypot(dx, dy, dz) || 1;
+    const A = flat(pos[o], pos[o + 1], pos[o + 2]);
+    const B = flat(pos[o + 3], pos[o + 4], pos[o + 5]);
+    let dx = B[0] - A[0];
+    let dy = B[1] - A[1];
+    let dz = B[2] - A[2];
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-9) {
+      out[i * 2] = out[i * 2 + 1] = 0; // κάθετη στην οθόνη: σημείο
+      continue;
+    }
     dx /= len;
     dy /= len;
     dz /= len;
@@ -589,8 +602,8 @@ function alignedDashDistances(pos: ArrayLike<number>): Float32Array {
       dy = -dy;
       dz = -dz;
     }
-    out[i * 2] = pos[o] * dx + pos[o + 1] * dy + pos[o + 2] * dz;
-    out[i * 2 + 1] = pos[o + 3] * dx + pos[o + 4] * dy + pos[o + 5] * dz;
+    out[i * 2] = A[0] * dx + A[1] * dy + A[2] * dz;
+    out[i * 2 + 1] = B[0] * dx + B[1] * dy + B[2] * dz;
   }
   return out;
 }
@@ -664,7 +677,7 @@ function HiddenSilhouettes({ triangles, show }: { triangles: Float32Array; show:
       line.geometry = g;
       line.computeLineDistances(); // δημιουργεί τις αποστάσεις παυλών· μετά τις ευθυγραμμίζουμε
       const d = (g.getAttribute('instanceDistanceStart') as unknown as { data: { array: Float32Array; needsUpdate: boolean } }).data;
-      d.array.set(alignedDashDistances(pts));
+      d.array.set(alignedDashDistances(pts, dir));
       d.needsUpdate = true;
     }
     // ομαλή εμφάνιση μετά το χτίσιμο των ακμών, γρήγορο σβήσιμο στο κλείσιμο
@@ -718,12 +731,15 @@ function HiddenEdges({ edges, show, onHidden }: { edges: Float32Array; show: boo
     // σε κύρια όψη) έχουν τις παύλες στο ίδιο σημείο, αλλιώς η μία γέμιζε τα κενά της άλλης και
     // η γραμμή έδειχνε συνεχής.
     const fullPos = pos.array.slice();
-    const fullDist = alignedDashDistances(fullPos);
+    const view = new Vector3();
+    camera.getWorldDirection(view);
+    const fullDist = alignedDashDistances(fullPos, view);
     dist.array.set(fullDist);
     dist.needsUpdate = true;
-    return { line: l, pos, dist, fullPos, fullDist };
+    return { line: l, pos, dist, fullPos, fullDist, view };
   }, [edges]);
   const { line } = built;
+  const viewTmp = useMemo(() => new Vector3(), []);
 
   /** Δείχνει το κομμάτι κάθε ακμής που αντιστοιχεί στη συνολική πρόοδο t (0…1). */
   const apply = (t: number) => {
@@ -740,6 +756,7 @@ function HiddenEdges({ edges, show, onHidden }: { edges: Float32Array; show: boo
         pos.array[o + 3 + k] = a + (fullPos[o + 3 + k] - a) * p;
       }
       // και οι αποστάσεις, ώστε οι παύλες να μένουν ίδιες και να μην «τεντώνονται»
+      dist.array[i * 2] = fullDist[i * 2];
       dist.array[i * 2 + 1] = fullDist[i * 2] + (fullDist[i * 2 + 1] - fullDist[i * 2]) * p;
     }
     pos.needsUpdate = true;
@@ -766,6 +783,13 @@ function HiddenEdges({ edges, show, onHidden }: { edges: Float32Array; show: boo
     }
     line.material.dashSize = 4 * px;
     line.material.gapSize = 4 * px;
+    // οι παύλες μετριούνται στην οθόνη: ξαναϋπολογίζονται όταν γυρίσει η κάμερα
+    const dirNow = camera.getWorldDirection(viewTmp);
+    if (show && dirNow.angleTo(built.view) > 0.004) {
+      built.view.copy(dirNow);
+      built.fullDist.set(alignedDashDistances(built.fullPos, dirNow));
+      applied.current.value = -1;
+    }
 
     const target = show ? 1 : 0;
     if (progress.current !== target) {

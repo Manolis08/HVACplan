@@ -1,4 +1,5 @@
 import { TEMPLATES } from '../model/templates';
+import { TITLE_TASK_ID } from '../ui/TitleBlockTask';
 import type { Toggles } from '../model/types';
 import type { ProjectionAngle } from '../ui/ProjectionSymbol';
 import type { DimsMode } from '../viewer/dimLayout';
@@ -38,7 +39,8 @@ export function loadState(): Partial<SavedState> {
   }
   if (!isRecord(raw)) return {};
   const out: Partial<SavedState> = {};
-  if (typeof raw.templateId === 'string' && TEMPLATES.some((t) => t.id === raw.templateId)) out.templateId = raw.templateId;
+  if (typeof raw.templateId === 'string' && (raw.templateId === TITLE_TASK_ID || TEMPLATES.some((t) => t.id === raw.templateId)))
+    out.templateId = raw.templateId;
   if (isRecord(raw.inputs)) {
     out.inputs = {};
     for (const [tid, vals] of Object.entries(raw.inputs)) {

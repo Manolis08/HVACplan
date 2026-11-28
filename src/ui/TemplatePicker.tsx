@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import type { TemplateDef } from '../model/types';
+import { TITLE_TASK } from './TitleBlockTask';
 
 // Μικρά εικονίδια με το χαρακτηριστικό προφίλ κάθε προτύπου.
 const ICONS: Record<string, ReactNode> = {
+  'title-block': <path d="M3 9H37V25H3Z M15 9V25 M3 17H37 M27 9V17" />,
   'notched-cube': <path d="M4 28V6h12v10h8V6h12v22Z" />,
   'stepped-block': <path d="M3 25V8H21V23H37V29H15V25Z" />,
   'bearing-block': (
@@ -23,6 +25,7 @@ const ICONS: Record<string, ReactNode> = {
 };
 
 interface Props {
+  /** Τα σχήματα· πριν από αυτά μπαίνει πάντα η εργασία «ΥΠΟΜΝΗΜΑ» (αριθμός 1). */
   templates: TemplateDef[];
   value: string;
   onChange: (id: string) => void;
@@ -31,7 +34,7 @@ interface Props {
 export function TemplatePicker({ templates, value, onChange }: Props) {
   return (
     <div className="template-grid" role="radiogroup" aria-label="Έτοιμο σχήμα">
-      {templates.map((t, i) => (
+      {[TITLE_TASK, ...templates].map((t, i) => (
         <div key={t.id} data-template-id={t.id} className="template-item">
           <button
             type="button"

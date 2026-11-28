@@ -390,6 +390,15 @@ export function layoutDims(input: DimLayoutInput): string {
   };
   const placed: Placed[] = [];
 
+  // Σε κύρια όψη (πρόσοψη, κάτοψη, πλάγιες) δεν μπαίνουν διαστάσεις σε χαρακτηριστικά που εκεί είναι κρυμμένα
+  // (π.χ. οπή που φαίνεται μόνο διακεκομμένη): η γραμμή επέκτασής τους θα περνούσε πάνω από τις διακεκομμένες.
+  const principal = Math.max(...viewDir.map(Math.abs)) > 0.999;
+  const occl = !s.paper && principal && input.triangles && input.triangles.length / 9 <= MAX_OCCLUSION_TRIANGLES ? input.triangles : null;
+  const diag = Math.hypot(...[0, 1, 2].map((i) => Math.max(...corners.map((c) => c[i])) - Math.min(...corners.map((c) => c[i]))));
+  const nudge = diag * 2e-3;
+  const hiddenEnd = (p: Vec3, o: Vec3) =>
+    !!occl && hiddenFromView([p[0] + o[0] * nudge, p[1] + o[1] * nudge, p[2] + o[2] * nudge], viewDir, occl, diag * 1e-4);
+
   for (const dim of dims) {
     if (dim.kind !== 'linear') continue;
     const A = project(dim.a);
@@ -428,6 +437,7 @@ export function layoutDims(input: DimLayoutInput): string {
       };
       const [EA, EA3] = snap(dim.a, A);
       const [EB, EB3] = snap(dim.b, B);
+      if (hiddenEnd(dim.a, o) || hiddenEnd(dim.b, o)) break;
       placed.push({ dim, A, B, len, n, group: `${o.join(',')}|${axis}`, axis, EA, EB, EA3, EB3 });
       break;
     }

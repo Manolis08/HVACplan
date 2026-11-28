@@ -39,6 +39,7 @@ const part = (g: PartGeometry, extra: Omit<Part, keyof PartGeometry>): Part => (
 const notchedCube: TemplateDef = {
   id: 'notched-cube',
   name: 'ΚΥΒΟΣ',
+  defaultScale: { kind: 'enlarge', n: 3 },
   description: 'Εγκοπή στο κέντρο του μήκους, ανοιχτή πάνω και μπροστά.',
   params: [
     { key: 'L', label: 'Μήκος', axis: 'X', defaultValue: 30 },
@@ -174,6 +175,7 @@ const bearingBlock: TemplateDef = {
 const steppedBlock: TemplateDef = {
   id: 'stepped-block',
   name: 'ΤΕΤΡΙΣ',
+  defaultScale: { kind: 'enlarge', n: 3 },
   description: 'Πίσω φτερό αριστερά (κρεμασμένο από την κορυφή, με κενό από κάτω), ψηλή κολόνα και χαμηλό σκαλοπάτι δεξιά.',
   params: [
     { key: 'P', label: 'Πίσω μήκος (φτερό + κολόνα)', axis: 'X', defaultValue: 20 },
@@ -376,6 +378,7 @@ const cradleBlock: TemplateDef = {
 const bunker: TemplateDef = {
   id: 'bunker',
   name: 'ΟΧΥΡΩΜΑΤΙΚΟ ΕΡΓΟ',
+  defaultScale: { kind: 'enlarge', n: 3 },
   description: 'Βάση με κόλουρο πρίσμα από πάνω (κεκλιμένες πλευρές αριστερά και δεξιά) και ορθογώνιο άνοιγμα που το διαπερνά.',
   params: [
     { key: 'L', label: 'Μήκος βάσης', axis: 'X', defaultValue: 47 },

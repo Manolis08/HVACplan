@@ -1388,6 +1388,56 @@ select:focus-visible {
   height: 100%;
 }
 
+/* Εργασία «ΥΠΟΜΝΗΜΑ»: σχέδιο σε χαρτί στη θέση της προβολής */
+.title-task {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 12px;
+}
+
+.title-task svg {
+  width: 100%;
+  max-width: 860px;
+  max-height: 100%;
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+
+.title-task .tb-paper {
+  fill: #fff;
+}
+
+.title-task line,
+.title-task rect:not(.tb-paper) {
+  fill: none;
+  stroke: #111;
+}
+
+.title-task .tb-lines rect,
+.title-task .tb-lines line {
+  stroke-width: 0.5;
+}
+
+.title-task .tb-dims line {
+  stroke-width: 0.18;
+}
+
+.title-task .tb-arrow {
+  fill: #111;
+}
+
+.title-task text {
+  fill: #111;
+  font-size: 3.4px;
+  font-family: inherit;
+}
+
+.title-task .tb-label {
+  font-size: 3.2px;
+}
+
 /* αριθμός σειράς σε κυκλάκι, πάνω αριστερά */
 .template-num {
   position: absolute;
