@@ -17,10 +17,6 @@ export interface SavedState {
   sheetScales: Record<string, ShapeScale>;
   projection: ProjectionAngle;
   dimsMode: DimsMode;
-  /** Σειρά των έτοιμων σχημάτων (ids) όπως την όρισε ο χρήστης με σύρσιμο. */
-  templateOrder: string[];
-  /** Ονόματα που έδωσε ο χρήστης στα έτοιμα σχήματα (id → όνομα). */
-  templateNames: Record<string, string>;
 }
 
 export interface ShapeScale {
@@ -75,12 +71,6 @@ export function loadState(): Partial<SavedState> {
   if (raw.projection === 'first' || raw.projection === 'third') out.projection = raw.projection;
   if (raw.dimsMode === 'all' || raw.dimsMode === 'essential' || raw.dimsMode === 'none') out.dimsMode = raw.dimsMode;
   else if (raw.dimsMode === 'overall') out.dimsMode = 'essential'; // παλιά επιλογή «Συνολικές»
-  if (Array.isArray(raw.templateOrder)) out.templateOrder = raw.templateOrder.filter((x): x is string => typeof x === 'string');
-  if (isRecord(raw.templateNames))
-    out.templateNames = Object.fromEntries(
-      Object.entries(raw.templateNames).filter(([, v]) => typeof v === 'string' && v.trim() !== ''),
-    ) as Record<string, string>;
-  if (out.templateNames?.['bearing-block'] === 'ΕΞΑΡΤΙΜΑ') delete out.templateNames['bearing-block']; // παλιό ορθογραφικό λάθος
   return out;
 }
 

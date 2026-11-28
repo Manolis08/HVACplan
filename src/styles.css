@@ -1378,7 +1378,7 @@ select:focus-visible {
   border: 1px solid var(--border);
 }
 
-/* ---------- Έτοιμα σχήματα: σειρά και μετονομασία ---------- */
+/* ---------- Έτοιμα σχήματα ---------- */
 .template-item {
   position: relative;
 }
@@ -1386,72 +1386,28 @@ select:focus-visible {
 .template-item .template-card {
   width: 100%;
   height: 100%;
-  padding-top: 14px;
 }
 
-.template-item.dragging {
-  opacity: 0.6;
-}
-
-.template-item.dragging .template-card {
-  border-style: dashed;
-  border-color: var(--accent);
-}
-
-.card-tool {
+/* αριθμός σειράς σε κυκλάκι, πάνω αριστερά */
+.template-num {
   position: absolute;
-  top: 2px;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 0.9rem;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 0.68rem;
+  font-weight: 600;
   line-height: 1;
+  color: var(--muted);
+  pointer-events: none;
 }
 
-.card-tool:hover,
-.card-tool:focus-visible {
-  background: var(--surface-2);
+.template-card[aria-checked='true'] + .template-num {
   color: var(--text);
-}
-
-.drag-handle {
-  left: 2px;
-  cursor: grab;
-  touch-action: none;
-}
-
-.template-item.dragging .drag-handle {
-  cursor: grabbing;
-}
-
-.rename {
-  right: 2px;
-}
-
-.template-card.editing {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 26px 6px 6px;
-}
-
-.template-card.editing input {
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--accent);
-  border-radius: 6px;
-  background: var(--input-bg);
-  font-size: 16px;
-}
-
-.template-card.editing .link-button {
-  margin: 0;
-  font-size: 0.75rem;
 }
 
 /* ---------- Κινήσεις ---------- */
@@ -1478,7 +1434,7 @@ textarea,
 }
 
 /* Μικρό «πάτημα» στα κουμπιά. */
-button:not(:disabled):not(.drag-handle):active {
+button:not(:disabled):active {
   transform: scale(0.96);
 }
 
@@ -2137,12 +2093,6 @@ body {
 
 .sheet-exit {
   display: grid;
-  place-items: center;
-}
-
-.card-tool,
-.drag-handle {
-  display: inline-grid;
   place-items: center;
 }
 

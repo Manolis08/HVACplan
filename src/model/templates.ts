@@ -483,8 +483,259 @@ const bunker: TemplateDef = {
   },
 };
 
-// Προεπιλεγμένη σειρά (ο χρήστης μπορεί να την αλλάξει με σύρσιμο).
-export const TEMPLATES: TemplateDef[] = [notchedCube, steppedBlock, bearingBlock, cradleBlock, bunker];
+// ---------------------------------------------------------------------------
+// 6. 2ο εξάρτημα (βάση με δύο οπές, πίσω τοίχωμα με λοξές γωνίες, νεύρο στη μέση)
+// ---------------------------------------------------------------------------
+const bracket2: TemplateDef = {
+  id: 'bracket-2',
+  name: '2ο ΕΞΑΡΤΗΜΑ',
+  defaultScale: { kind: 'enlarge', n: 2 },
+  description: 'Βάση με δύο κατακόρυφες οπές, τοίχωμα πίσω με λοξές πάνω γωνίες και τριγωνικό νεύρο στη μέση.',
+  params: [
+    { key: 'L', label: 'Μήκος', axis: 'X', defaultValue: 70 },
+    { key: 'W', label: 'Βάθος', axis: 'Y', defaultValue: 35 },
+    { key: 'Hb', label: 'Πάχος βάσης', axis: 'Z', defaultValue: 10 },
+    { key: 'Ht', label: 'Συνολικό ύψος', axis: 'Z', defaultValue: 35 },
+    { key: 'He', label: 'Ύψος στις άκρες του τοιχώματος', axis: 'Z', defaultValue: 20 },
+    { key: 'Lt', label: 'Μήκος πάνω πλευράς τοιχώματος', axis: 'X', defaultValue: 40 },
+    { key: 'Wt', label: 'Πάχος τοιχώματος', axis: 'Y', defaultValue: 10 },
+    { key: 'Rt', label: 'Πάχος νεύρου', axis: 'X', defaultValue: 10 },
+    { key: 'Dh', label: 'Διάμετρος οπών Ø', defaultValue: 10 },
+    { key: 'xh', label: 'Οπές από τις άκρες', axis: 'X', defaultValue: 15 },
+    { key: 'yh', label: 'Οπές από μπροστά', axis: 'Y', defaultValue: 12.5 },
+  ],
+  validate: ({ L, W, Hb, Ht, He, Lt, Wt, Rt, Dh, xh, yh }) => {
+    const out: Issue[] = [];
+    if (He <= Hb || He >= Ht)
+      out.push(issue(['He', 'Hb', 'Ht'], `Το ύψος στις άκρες (${f(He)}) πρέπει να είναι ανάμεσα στο πάχος της βάσης (${f(Hb)}) και το συνολικό ύψος (${f(Ht)}).`));
+    if (Lt >= L)
+      out.push(issue(['Lt', 'L'], `Η πάνω πλευρά (${f(Lt)}) πρέπει να είναι μικρότερη από το μήκος (${f(L)}).`));
+    if (Wt >= W)
+      out.push(issue(['Wt', 'W'], `Το τοίχωμα (${f(Wt)}) πρέπει να είναι λεπτότερο από το βάθος (${f(W)}).`));
+    if (Rt > Lt)
+      out.push(issue(['Rt', 'Lt'], `Το νεύρο (${f(Rt)}) δεν μπορεί να είναι φαρδύτερο από την πάνω πλευρά (${f(Lt)}).`));
+    if (xh - Dh / 2 <= 0 || xh + Dh / 2 >= (L - Rt) / 2)
+      out.push(issue(['xh', 'Dh'], `Οι οπές πρέπει να είναι ανάμεσα στην άκρη και το νεύρο: από ${f(Dh / 2)} έως ${f((L - Rt) / 2 - Dh / 2)} από την άκρη.`));
+    if (yh - Dh / 2 <= 0 || yh + Dh / 2 >= W - Wt)
+      out.push(issue(['yh', 'Dh'], `Οι οπές πρέπει να είναι μπροστά από το τοίχωμα: από ${f(Dh / 2)} έως ${f(W - Wt - Dh / 2)} από μπροστά.`));
+    return out;
+  },
+  build: ({ L, W, Hb, Ht, He, Lt, Wt, Rt, Dh, xh, yh }) => {
+    const yw = W - Wt; // μπροστινή έδρα τοιχώματος
+    const cx = (L - Lt) / 2; // οριζόντιο μήκος κάθε λοξής γωνίας
+    const r0 = (L - Rt) / 2;
+    const r1 = (L + Rt) / 2;
+    const holes = [xh, L - xh].map((x) => circlePolygon(x, yh, Dh / 2, HOLE));
+
+    // Στερεά που ακουμπούν: μπροστινή βάση με οπές, πίσω βάση κάτω από το τοίχωμα, τοίχωμα (προφίλ x-z κατά Y),
+    // νεύρο (προφίλ y-z κατά X). Οι κοινές έδρες μπροστινής/πίσω βάσης και πίσω βάσης/τοιχώματος αφαιρούνται.
+    const front = extrudeProfile({ outer: [[0, 0], [L, 0], [L, yw], [0, yw]], holes }, Hb, (u, v, w) => [u, v, w]);
+    const back = boxUnion([{ min: [0, yw, 0], max: [L, W, Hb] }]);
+    const wallProfile: Pt2[] = [[0, Hb], [L, Hb], [L, He], [L - cx, Ht], [cx, Ht], [0, He]];
+    const wall = extrudeProfile({ outer: wallProfile, holes: [] }, Wt, (u, v, w) => [u, W - w, v]);
+    const rib = extrudeProfile({ outer: [[0, Hb], [yw, Hb], [yw, Ht]], holes: [] }, Rt, (u, v, w) => [r0 + w, u, v]);
+    const eps = 1e-6;
+    const inner = (t: Float32Array, i: number) => {
+      const ys = [t[i + 1], t[i + 4], t[i + 7]];
+      const zs = [t[i + 2], t[i + 5], t[i + 8]];
+      const atYw = ys.every((y) => Math.abs(y - yw) < eps) && zs.every((z) => z < Hb + eps);
+      const atHb = zs.every((z) => Math.abs(z - Hb) < eps) && ys.every((y) => y > yw - eps);
+      return atYw || atHb;
+    };
+    const tris: number[] = [];
+    for (const p of [front.triangles, back.triangles, wall.triangles])
+      for (let i = 0; i < p.length; i += 9) if (!inner(p, i)) tris.push(...p.subarray(i, i + 9));
+    const triangles = new Float32Array([...tris, ...rib.triangles]);
+
+    // Ακμές: μόνο οι πραγματικές (το τοίχωμα είναι στο ίδιο επίπεδο με την αριστερή, δεξιά και πίσω έδρα της βάσης).
+    const edges: number[] = [];
+    const line = (a: Vec3, b: Vec3) => edges.push(...a, ...b);
+    // βάση: κάτω περίγραμμα, πάνω ακμές μπροστά από το τοίχωμα, κατακόρυφες γωνίες
+    line([0, 0, 0], [L, 0, 0]);
+    line([L, 0, 0], [L, W, 0]);
+    line([L, W, 0], [0, W, 0]);
+    line([0, W, 0], [0, 0, 0]);
+    line([0, 0, Hb], [L, 0, Hb]);
+    line([0, 0, Hb], [0, yw, Hb]);
+    line([L, 0, Hb], [L, yw, Hb]);
+    line([0, 0, 0], [0, 0, Hb]);
+    line([L, 0, 0], [L, 0, Hb]);
+    line([0, W, 0], [0, W, He]);
+    line([L, W, 0], [L, W, He]);
+    for (const h of holes)
+      for (const z of [0, Hb])
+        h.forEach(([x, y], i) => {
+          const [x2, y2] = h[(i + 1) % h.length];
+          line([x, y, z], [x2, y2, z]);
+        });
+    // τοίχωμα: μπροστινό και πίσω περίγραμμα (χωρίς τις ακμές που χάνονται σε κοινά επίπεδα), διαμήκεις ακμές
+    const wallTop: Pt2[] = [[0, He], [cx, Ht], [L - cx, Ht], [L, He]];
+    wallTop.forEach(([x, z], i) => {
+      if (i < wallTop.length - 1) {
+        const [x2, z2] = wallTop[i + 1];
+        line([x, yw, z], [x2, yw, z2]);
+        line([x, W, z], [x2, W, z2]);
+      }
+      line([x, yw, z], [x, W, z]);
+    });
+    line([0, yw, Hb], [0, yw, He]);
+    line([L, yw, Hb], [L, yw, He]);
+    line([0, yw, Hb], [r0, yw, Hb]);
+    line([r1, yw, Hb], [L, yw, Hb]);
+    // νεύρο: οι δύο τριγωνικές έδρες
+    for (const x of [r0, r1]) {
+      line([x, 0, Hb], [x, yw, Ht]);
+      line([x, yw, Hb], [x, yw, Ht]);
+      line([x, 0, Hb], [x, yw, Hb]);
+    }
+
+    return part(
+      { triangles, edges: new Float32Array(edges), bbox: { min: [0, 0, 0], max: [L, W, Ht] } },
+      {
+        dims: [
+          linear('L', L, [0, 0, 0], [L, 0, 0], [NZ, NY], true),
+          linear('W', W, [L, 0, 0], [L, W, 0], [NZ, PX], true),
+          linear('Hb', Hb, [0, 0, 0], [0, 0, Hb], [NX, NY]),
+          linear('Ht', Ht, [L, W, 0], [L, W, Ht], [PX, PY], true),
+          linear('He', He, [L, W, 0], [L, W, He], [PX, PY]),
+          linear('Lt', Lt, [cx, W, Ht], [L - cx, W, Ht], [PZ, PY]),
+          linear('Rt', Rt, [r0, yw, Ht], [r1, yw, Ht], [PZ, NY]),
+          linear('Wt', Wt, [L, yw, Hb], [L, W, Hb], [PX, NZ]),
+          { kind: 'diameter', id: 'Dh', value: Dh, center: [L - xh, yh, Hb], axis: PZ, overall: false },
+          linear('xh', xh, [L - xh, yh, Hb], [L, yh, Hb], [PZ, NY]),
+          linear('yh', yh, [L - xh, 0, Hb], [L - xh, yh, Hb], [PZ, PX]),
+        ],
+        circles: [xh, L - xh].map((x) => ({ center: [x, yh, 0] as Vec3, axis: PZ, radius: Dh / 2, length: Hb })),
+        info: [
+          { label: 'Λοξή γωνία (οριζόντια × κατακόρυφα)', value: cx, unit: 'mm' },
+          { label: 'Ύψος τοιχώματος πάνω από τη βάση', value: Ht - Hb, unit: 'mm' },
+          { label: 'Βάθος μπροστά από το τοίχωμα', value: yw, unit: 'mm' },
+        ],
+      },
+    );
+  },
+};
+
+// ---------------------------------------------------------------------------
+// 7. Γραμμικός οδηγός (σώμα με εγκοπή Τ από κάτω, δύο ορθοστάτες πάνω με εγκάρσια εγκοπή)
+// ---------------------------------------------------------------------------
+const linearGuide: TemplateDef = {
+  id: 'linear-guide',
+  name: 'ΓΡΑΜΜΙΚΟΣ ΟΔΗΓΟΣ',
+  description: 'Σώμα με εγκοπή σχήματος Τ από κάτω, δύο ορθοστάτες από πάνω και εγκάρσια εγκοπή στην κορυφή τους.',
+  params: [
+    { key: 'L', label: 'Μήκος (πρόσοψη)', axis: 'X', defaultValue: 50 },
+    { key: 'W', label: 'Βάθος', axis: 'Y', defaultValue: 50 },
+    { key: 'H', label: 'Συνολικό ύψος', axis: 'Z', defaultValue: 50 },
+    { key: 'Hb', label: 'Ύψος σώματος', axis: 'Z', defaultValue: 30 },
+    { key: 'Wo', label: 'Ορθοστάτες: εξωτερικό πλάτος', axis: 'X', defaultValue: 40 },
+    { key: 'Wi', label: 'Ορθοστάτες: άνοιγμα ανάμεσα', axis: 'X', defaultValue: 20 },
+    { key: 'Ts', label: 'Εγκοπή Τ: πλάτος πάνω', axis: 'X', defaultValue: 30 },
+    { key: 'Tn', label: 'Εγκοπή Τ: πλάτος λαιμού', axis: 'X', defaultValue: 15 },
+    { key: 'Th', label: 'Εγκοπή Τ: συνολικό ύψος', axis: 'Z', defaultValue: 20 },
+    { key: 'Tw', label: 'Εγκοπή Τ: ύψος πάνω μέρους', axis: 'Z', defaultValue: 10 },
+    { key: 'Cd', label: 'Εγκάρσια εγκοπή: βάθος', axis: 'Z', defaultValue: 10 },
+    { key: 'Cs', label: 'Εγκάρσια εγκοπή: πλάτος', axis: 'Y', defaultValue: 10 },
+    { key: 'Cb', label: 'Εγκάρσια εγκοπή: από πίσω', axis: 'Y', defaultValue: 20 },
+  ],
+  validate: ({ L, W, H, Hb, Wo, Wi, Ts, Tn, Th, Tw, Cd, Cs, Cb }) => {
+    const out: Issue[] = [];
+    if (Hb >= H) out.push(issue(['Hb', 'H'], `Το σώμα (${f(Hb)}) πρέπει να είναι χαμηλότερο από το συνολικό ύψος (${f(H)}).`));
+    if (Wi >= Wo || Wo >= L)
+      out.push(issue(['Wo', 'Wi', 'L'], `Πρέπει: άνοιγμα (${f(Wi)}) < εξωτερικό πλάτος ορθοστατών (${f(Wo)}) < μήκος (${f(L)}).`));
+    if (Tn >= Ts || Ts >= L)
+      out.push(issue(['Ts', 'Tn', 'L'], `Πρέπει: λαιμός (${f(Tn)}) < πλάτος εγκοπής (${f(Ts)}) < μήκος (${f(L)}).`));
+    if (Tw >= Th || Th >= Hb)
+      out.push(issue(['Th', 'Tw', 'Hb'], `Πρέπει: πάνω μέρος εγκοπής (${f(Tw)}) < ύψος εγκοπής (${f(Th)}) < ύψος σώματος (${f(Hb)}).`));
+    if (Cd >= H - Hb)
+      out.push(issue(['Cd', 'H', 'Hb'], `Η εγκάρσια εγκοπή (${f(Cd)}) πρέπει να είναι ρηχότερη από τους ορθοστάτες (${f(H - Hb)}).`));
+    if (Cb + Cs >= W)
+      out.push(issue(['Cb', 'Cs', 'W'], `Η εγκάρσια εγκοπή πρέπει να είναι μέσα στο βάθος: από πίσω ${f(Cb)} + πλάτος ${f(Cs)} < ${f(W)}.`));
+    return out;
+  },
+  build: ({ L, W, H, Hb, Wo, Wi, Ts, Tn, Th, Tw, Cd, Cs, Cb }) => {
+    const c = L / 2;
+    const [o0, o1, i0, i1] = [c - Wo / 2, c + Wo / 2, c - Wi / 2, c + Wi / 2]; // ορθοστάτες: o0..i0 και i1..o1
+    const [s0, s1, n0, n1] = [c - Ts / 2, c + Ts / 2, c - Tn / 2, c + Tn / 2];
+    const zc = H - Cd; // πάτος της εγκάρσιας εγκοπής
+    const ya = W - Cb - Cs; // η εγκάρσια εγκοπή: ya..yb
+    const yb = W - Cb;
+    const profile = (top: number): Pt2[] => [
+      [0, 0], [n0, 0], [n0, Th - Tw], [s0, Th - Tw], [s0, Th], [s1, Th], [s1, Th - Tw], [n1, Th - Tw], [n1, 0], [L, 0],
+      [L, Hb], [o1, Hb], [o1, top], [i1, top], [i1, Hb], [i0, Hb], [i0, top], [o0, top], [o0, Hb], [0, Hb],
+    ];
+
+    // Το προφίλ ως το πάτο της εγκάρσιας εγκοπής σε τρεις λωρίδες βάθους, και οι κορυφές των ορθοστατών μπροστά
+    // και πίσω από την εγκοπή. Οι κοινές έδρες αφαιρούνται, ώστε να μένει μία κλειστή επιφάνεια.
+    const low = profile(zc);
+    const slab = (ys: number, ye: number) => extrudeProfile({ outer: low, holes: [] }, ye - ys, (u, v, w) => [u, ye - w, v]).triangles;
+    const tops = [[0, ya], [yb, W]].flatMap(([ys, ye]) =>
+      [[o0, i0], [i1, o1]].map(([x0, x1]) => boxUnion([{ min: [x0, ys, zc], max: [x1, ye, H] }]).triangles),
+    );
+    const eps = 1e-6;
+    const inner = (t: Float32Array, i: number) => {
+      const ys = [t[i + 1], t[i + 4], t[i + 7]];
+      const zs = [t[i + 2], t[i + 5], t[i + 8]];
+      for (const yp of [ya, yb]) if (ys.every((y) => Math.abs(y - yp) < eps) && zs.every((z) => z < zc + eps)) return true;
+      return zs.every((z) => Math.abs(z - zc) < eps) && (ys.every((y) => y < ya + eps) || ys.every((y) => y > yb - eps));
+    };
+    const tris: number[] = [];
+    for (const p of [slab(0, ya), slab(ya, yb), slab(yb, W), ...tops])
+      for (let i = 0; i < p.length; i += 9) if (!inner(p, i)) tris.push(...p.subarray(i, i + 9));
+
+    // Ακμές: πρόσοψη και πίσω όψη, διαμήκεις ακμές (στις κορυφές των ορθοστατών διακόπτονται από την εγκοπή).
+    const edges: number[] = [];
+    const line = (a: Vec3, b: Vec3) => edges.push(...a, ...b);
+    const full = profile(H);
+    full.forEach(([x, z], i) => {
+      const [x2, z2] = full[(i + 1) % full.length];
+      line([x, 0, z], [x2, 0, z2]);
+      line([x, W, z], [x2, W, z2]);
+      if (Math.abs(z - H) < eps) {
+        line([x, 0, z], [x, ya, z]);
+        line([x, yb, z], [x, W, z]);
+      } else line([x, 0, z], [x, W, z]);
+    });
+    for (const [x0, x1] of [[o0, i0], [i1, o1]]) {
+      for (const y of [ya, yb]) {
+        line([x0, y, zc], [x1, y, zc]);
+        line([x0, y, zc], [x0, y, H]);
+        line([x1, y, zc], [x1, y, H]);
+        line([x0, y, H], [x1, y, H]);
+      }
+      line([x0, ya, zc], [x0, yb, zc]);
+      line([x1, ya, zc], [x1, yb, zc]);
+    }
+
+    return part(
+      { triangles: new Float32Array(tris), edges: new Float32Array(edges), bbox: { min: [0, 0, 0], max: [L, W, H] } },
+      {
+        dims: [
+          linear('L', L, [0, 0, 0], [L, 0, 0], [NZ, NY], true),
+          linear('W', W, [L, 0, 0], [L, W, 0], [NZ, PX], true),
+          linear('H', H, [o1, W, 0], [o1, W, H], [PX, PY], true),
+          linear('Hb', Hb, [L, W, 0], [L, W, Hb], [PX, PY]),
+          linear('Wo', Wo, [o0, 0, Hb], [o1, 0, Hb], [PZ, NY]),
+          linear('Wi', Wi, [i0, 0, Hb], [i1, 0, Hb], [PZ, NY]),
+          linear('Ts', Ts, [s0, 0, Th - Tw], [s1, 0, Th - Tw], [NZ, NY]),
+          linear('Tn', Tn, [n0, 0, 0], [n1, 0, 0], [NZ, NY]),
+          linear('Th', Th, [0, 0, 0], [0, 0, Th], [NX, NY]),
+          linear('Tw', Tw, [0, 0, Th - Tw], [0, 0, Th], [NX, NY]),
+          linear('Cd', Cd, [i0, yb, zc], [i0, yb, H], [PX, PY]),
+          linear('Cb', Cb, [o0, yb, H], [o0, W, H], [PZ, NX]),
+        ],
+        circles: [],
+        info: [
+          { label: 'Πλάτος κάθε ορθοστάτη', value: (Wo - Wi) / 2, unit: 'mm' },
+          { label: 'Ύψος ορθοστατών', value: H - Hb, unit: 'mm' },
+          { label: 'Υλικό πάνω από την εγκοπή Τ', value: Hb - Th, unit: 'mm' },
+        ],
+      },
+    );
+  },
+};
+
+export const TEMPLATES: TemplateDef[] = [notchedCube, steppedBlock, bearingBlock, cradleBlock, bunker, bracket2, linearGuide];
 
 export const templateById = (id: string): TemplateDef =>
   TEMPLATES.find((t) => t.id === id) ?? TEMPLATES[0];

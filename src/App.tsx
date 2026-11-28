@@ -55,14 +55,6 @@ export default function App() {
   const projection: ProjectionAngle = 'first';
   // Ετικέτες διαστάσεων (όλες / απαραίτητες / καμία): αλλάζουν με το κουμπί στη γωνία της προβολής.
   const [dimsMode, setDimsMode] = useState<DimsMode>(saved.dimsMode ?? 'all');
-  // Σειρά και ονόματα των έτοιμων σχημάτων, όπως τα όρισε ο χρήστης (αποθηκεύονται στη συσκευή).
-  const [templateOrder, setTemplateOrder] = useState<string[]>(saved.templateOrder ?? []);
-  const [templateNames, setTemplateNames] = useState<Record<string, string>>(saved.templateNames ?? {});
-  const orderedTemplates = useMemo(() => {
-    const known = templateOrder.map((id) => TEMPLATES.find((t) => t.id === id)).filter((t) => t !== undefined);
-    return [...known, ...TEMPLATES.filter((t) => !templateOrder.includes(t.id))];
-  }, [templateOrder]);
-  const nameOf = (t: { id: string; name: string }) => templateNames[t.id] ?? t.name;
   const [view, setView] = useState<ViewId | null>('iso');
   const viewerRef = useRef<ViewerApi>(null);
   const [pane, setPane] = useState<'3d' | 'sheet' | 'tp'>('3d');
@@ -328,8 +320,8 @@ export default function App() {
     : undefined;
 
   useEffect(() => {
-    saveState({ templateId, inputs, toggles, viewerScales, sheetScales, projection, dimsMode, templateOrder, templateNames });
-  }, [templateId, inputs, toggles, viewerScales, sheetScales, dimsMode, templateOrder, templateNames]);
+    saveState({ templateId, inputs, toggles, viewerScales, sheetScales, projection, dimsMode });
+  }, [templateId, inputs, toggles, viewerScales, sheetScales, dimsMode]);
 
   // Βοήθεια για αυτόματους ελέγχους στον browser (μόνο σε ανάπτυξη).
   useEffect(() => {
@@ -389,7 +381,7 @@ export default function App() {
               fileName={(fileMode && file ? file.raw.name.replace(/\.[^.]+$/, '') : template.id) || 'sxedio'}
               scale={sheetScale}
               onSuggestedScale={applySuggestedScale}
-              title={fileMode && file ? file.raw.name.replace(/\.[^.]+$/, '') : nameOf(template)}
+              title={fileMode && file ? file.raw.name.replace(/\.[^.]+$/, '') : template.name}
               overlay={fullscreenButton}
             />
           )}
@@ -405,7 +397,7 @@ export default function App() {
               colorMode={colorMode}
               focusDim={focusDim}
               theme={theme}
-              shape={{ key: shapeKey, index: fileMode ? -1 : orderedTemplates.findIndex((t) => t.id === templateId) }}
+              shape={{ key: shapeKey, index: fileMode ? -1 : TEMPLATES.findIndex((t) => t.id === templateId) }}
               onViewChange={setView}
             />
             <button
@@ -519,24 +511,7 @@ export default function App() {
               />
             ) : (
               <>
-                <TemplatePicker
-                  templates={orderedTemplates}
-                  nameOf={nameOf}
-                  value={templateId}
-                  onChange={setTemplateId}
-                  onReorder={setTemplateOrder}
-                  onRename={(id, name) =>
-                    setTemplateNames((prev) => {
-                      const next = { ...prev };
-                      if (name) next[id] = name;
-                      else delete next[id];
-                      return next;
-                    })
-                  }
-                />
-                <p className="hint">
-                  Σύρε το <Icon name="grip" size={13} /> για να αλλάξεις σειρά· <Icon name="pencil" size={13} /> για μετονομασία.
-                </p>
+                <TemplatePicker templates={TEMPLATES} value={templateId} onChange={setTemplateId} />
                 <ParamForm
                   key={template.id}
                   open={paramsOpen}
